@@ -10,6 +10,7 @@ permissions:
   contents: read
 jobs:
   declare-app:
+    name: declare-app / declare-app   # reusable callers report as `declare-app / declare-app`; match that required-check context
     runs-on: ubuntu-latest
     steps:
       - name: PR body has an App line
