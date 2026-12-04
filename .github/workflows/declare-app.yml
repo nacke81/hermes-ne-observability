@@ -22,8 +22,12 @@ jobs:
           python3 -c '
           import os, re, sys
           body = os.environ.get("PR_BODY") or ""
+          body = re.sub(r"<!--.*?(?:-->|\Z)", "", body, flags=re.S)  # an App line inside an HTML comment (the PR template) is not a declaration
           m = re.search(r"^[ \t]*(?:[-*>][ \t]+)?app[ \t]*:[ \t]*([^\r\n]*)", body, re.I | re.M)
           val = m.group(1).strip() if m else ""
+          if val and (re.search(r"[<>]", val) or re.search(r"app-id", val, re.I)):
+              print("::error::App: line is still the template placeholder. Replace it with a real STATE.md app id or `App: none (<reason>)`.")
+              sys.exit(1)
           none = re.fullmatch(r"none\b[ \t]*(?:\((.*)\))?", val, re.I) if val else None
           if not val:
               print("::error::PR body has no `App:` line. Add `App: <app-id>` (STATE.md app id) or `App: none (<reason>)`.")
