@@ -35,6 +35,37 @@ Nothing leaves your machine. Hook events are metadata only (names, statuses, tok
 
 Requires Hermes >= 0.21. The plugin reads Hermes's internal SQLite schemas (`state.db`, `kanban.db`). A Hermes update that changes those schemas can break a section until the plugin is updated. Please open an issue if that happens.
 
+## declare-app gate: inline block for public repos
+
+A public repo cannot call the private reusable workflow, so the gate is inlined. Canonical: `nacke81/build-tracker/.github/workflows/declare-app.yml`. The block below is the exact step (strips `<!-- ... -->` comments first, rejects a placeholder value such as `<app-id>`). Paste it as the `steps:` of the `declare-app` job in `.github/workflows/declare-app.yml`, keeping the job name `declare-app / declare-app`.
+
+```yaml
+      - name: PR body has an App line
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          case "$EVENT" in pull_request*) ;; *) echo "not a pull_request event: nothing to check"; exit 0 ;; esac
+          python3 -c '
+          import os, re, sys
+          body = os.environ.get("PR_BODY") or ""
+          body = re.sub(r"<!--.*?(?:-->|\Z)", "", body, flags=re.S)  # an App line inside an HTML comment (the PR template) is not a declaration
+          m = re.search(r"^[ \t]*(?:[-*>][ \t]+)?app[ \t]*:[ \t]*([^\r\n]*)", body, re.I | re.M)
+          val = m.group(1).strip() if m else ""
+          if val and (re.search(r"[<>]", val) or re.search(r"app-id", val, re.I)):
+              print("::error::App: line is still the template placeholder. Replace it with a real STATE.md app id or `App: none (<reason>)`.")
+              sys.exit(1)
+          none = re.fullmatch(r"none\b[ \t]*(?:\((.*)\))?", val, re.I) if val else None
+          if not val:
+              print("::error::PR body has no `App:` line. Add `App: <app-id>` (STATE.md app id) or `App: none (<reason>)`.")
+              sys.exit(1)
+          if none and not (none.group(1) or "").strip():
+              print("::error::`App: none` needs a reason. Write `App: none (<why this is not a project>)`.")
+              sys.exit(1)
+          print("ok: App: " + val)
+          '
+```
+
 ## License
 
 MIT
