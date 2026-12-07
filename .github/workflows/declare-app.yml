@@ -1,7 +1,8 @@
-# Self-contained copy of the declare-app gate. This repo is public, and a public repo cannot call the private reusable
-# workflow, so the job is inlined. CANONICAL: nacke81/build-tracker/.github/workflows/declare-app.yml.
-# The two MUST change together: edit the Python there, copy it here (job name stays `declare-app` so the required
-# check context `declare-app / declare-app` matches the other NE repos).
+# Self-contained declare-app gate. This repo is public, and a public repo cannot call the private reusable workflow, so
+# the job is inlined. It is NOT a tracked Build Tracker app, so it accepts only `App: none (<reason>)`: the shape rules
+# match the canonical gate (nacke81/build-tracker/.github/workflows/declare-app.yml) but there is deliberately no app id
+# list here (a hash list in a public file lets anyone confirm a project name by guessing). Any `App: <id>` fails.
+# Job name stays `declare-app` so the required check context `declare-app / declare-app` matches the other NE repos.
 name: declare-app
 on:
   pull_request:
@@ -17,22 +18,29 @@ jobs:
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           EVENT: ${{ github.event_name }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           case "$EVENT" in pull_request*) ;; *) echo "not a pull_request event: nothing to check"; exit 0 ;; esac
           python3 -c '
           import os, re, sys
+          if os.environ.get("PR_AUTHOR") == "dependabot[bot]":  # Dependabot cannot write a PR body line; its dependency PRs are exempt
+              print("ok: dependabot[bot] dependency update, no App: line needed")
+              sys.exit(0)
           body = os.environ.get("PR_BODY") or ""
           body = re.sub(r"<!--.*?(?:-->|\Z)", "", body, flags=re.S)  # an App line inside an HTML comment (the PR template) is not a declaration
           m = re.search(r"^[ \t]*(?:[-*>][ \t]+)?app[ \t]*:[ \t]*([^\r\n]*)", body, re.I | re.M)
           val = m.group(1).strip() if m else ""
           if val and (re.search(r"[<>]", val) or re.search(r"app-id", val, re.I)):
-              print("::error::App: line is still the template placeholder. Replace it with a real STATE.md app id or `App: none (<reason>)`.")
+              print("::error::App: line is still the template placeholder. Replace it with `App: none (<reason>)`.")
               sys.exit(1)
           none = re.fullmatch(r"none\b[ \t]*(?:\((.*)\))?", val, re.I) if val else None
           if not val:
-              print("::error::PR body has no `App:` line. Add `App: <app-id>` (STATE.md app id) or `App: none (<reason>)`.")
+              print("::error::PR body has no `App:` line. Add `App: none (<reason>)`.")
               sys.exit(1)
-          if none and not (none.group(1) or "").strip():
+          if not none:
+              print("::error::This repo is not a Build Tracker app. Use `App: none (<reason>)`.")
+              sys.exit(1)
+          if not (none.group(1) or "").strip():
               print("::error::`App: none` needs a reason. Write `App: none (<why this is not a project>)`.")
               sys.exit(1)
           print("ok: App: " + val)
